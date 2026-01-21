@@ -1,3 +1,4 @@
+// Point-LIO ROS2 Parameters Implementation
 #include "parameters.h"
 
 bool is_first_frame = true;
@@ -78,64 +79,107 @@ bool extrinsic_est_en = true;
 bool scan_pub_en;
 bool scan_body_pub_en;
 
-shared_ptr<Preprocess> p_pre;
+std::shared_ptr<Preprocess> p_pre;
 double time_lag_imu_to_lidar = 0.0;
 
-void readParameters(ros::NodeHandle &nh)
+// Helper function to declare and get parameter
+template<typename T>
+T declare_and_get(rclcpp_lifecycle::LifecycleNode::SharedPtr node, 
+                  const std::string& name, const T& default_value)
 {
-  p_pre.reset(new Preprocess());
-  nh.param<bool>("prop_at_freq_of_imu", prop_at_freq_of_imu, 1);
-  nh.param<bool>("use_imu_as_input", use_imu_as_input, 1);
-  nh.param<bool>("check_satu", check_satu, 1);
-  nh.param<int>("init_map_size", init_map_size, 100);
-  nh.param<bool>("space_down_sample", space_down_sample, 1);
-  nh.param<double>("mapping/satu_acc", satu_acc, 3.0);
-  nh.param<double>("mapping/satu_gyro", satu_gyro, 35.0);
-  nh.param<double>("mapping/acc_norm", acc_norm, 1.0);
-  nh.param<float>("mapping/plane_thr", plane_thr, 0.05f);
-  nh.param<int>("point_filter_num", p_pre->point_filter_num, 2);
-  nh.param<std::string>("common/lid_topic", lid_topic, "/livox/lidar");
-  nh.param<std::string>("common/imu_topic", imu_topic, "/livox/imu");
-  nh.param<bool>("common/con_frame", con_frame, false);
-  nh.param<int>("common/con_frame_num", con_frame_num, 1);
-  nh.param<bool>("common/cut_frame", cut_frame, false);
-  nh.param<double>("common/cut_frame_time_interval", cut_frame_time_interval, 0.1);
-  nh.param<double>("common/time_lag_imu_to_lidar", time_lag_imu_to_lidar, 0.0);
-  nh.param<double>("filter_size_surf", filter_size_surf_min, 0.5);
-  nh.param<double>("filter_size_map", filter_size_map_min, 0.5);
-  nh.param<double>("cube_side_length", cube_len, 200);
-  nh.param<float>("mapping/det_range", DET_RANGE, 300.f);
-  nh.param<double>("mapping/fov_degree", fov_deg, 180);
-  nh.param<bool>("mapping/imu_en", imu_en, true);
-  nh.param<bool>("mapping/start_in_aggressive_motion", non_station_start, false);
-  nh.param<bool>("mapping/extrinsic_est_en", extrinsic_est_en, true);
-  nh.param<double>("mapping/imu_time_inte", imu_time_inte, 0.005);
-  nh.param<double>("mapping/lidar_meas_cov", laser_point_cov, 0.1);
-  nh.param<double>("mapping/acc_cov_input", acc_cov_input, 0.1);
-  nh.param<double>("mapping/vel_cov", vel_cov, 20);
-  nh.param<double>("mapping/gyr_cov_input", gyr_cov_input, 0.1);
-  nh.param<double>("mapping/gyr_cov_output", gyr_cov_output, 0.1);
-  nh.param<double>("mapping/acc_cov_output", acc_cov_output, 0.1);
-  nh.param<double>("mapping/b_gyr_cov", b_gyr_cov, 0.0001);
-  nh.param<double>("mapping/b_acc_cov", b_acc_cov, 0.0001);
-  nh.param<double>("mapping/imu_meas_acc_cov", imu_meas_acc_cov, 0.1);
-  nh.param<double>("mapping/imu_meas_omg_cov", imu_meas_omg_cov, 0.1);
-  nh.param<double>("preprocess/blind", p_pre->blind, 1.0);
-  nh.param<int>("preprocess/lidar_type", lidar_type, 1);
-  nh.param<int>("preprocess/scan_line", p_pre->N_SCANS, 16);
-  nh.param<int>("preprocess/scan_rate", p_pre->SCAN_RATE, 10);
-  nh.param<int>("preprocess/timestamp_unit", p_pre->time_unit, 1);
-  nh.param<double>("mapping/match_s", match_s, 81);
-  nh.param<bool>("mapping/gravity_align", gravity_align, true);
-  nh.param<std::vector<double>>("mapping/gravity", gravity, std::vector<double>());
-  nh.param<std::vector<double>>("mapping/gravity_init", gravity_init, std::vector<double>());
-  nh.param<std::vector<double>>("mapping/extrinsic_T", extrinT, std::vector<double>());
-  nh.param<std::vector<double>>("mapping/extrinsic_R", extrinR, std::vector<double>());
-  nh.param<bool>("odometry/publish_odometry_without_downsample", publish_odometry_without_downsample, false);
-  nh.param<bool>("publish/path_en", path_en, true);
-  nh.param<bool>("publish/scan_publish_en", scan_pub_en, 1);
-  nh.param<bool>("publish/scan_bodyframe_pub_en", scan_body_pub_en, 1);
-  nh.param<bool>("runtime_pos_log_enable", runtime_pos_log, 0);
-  nh.param<bool>("pcd_save/pcd_save_en", pcd_save_en, false);
-  nh.param<int>("pcd_save/interval", pcd_save_interval, -1);
+    node->declare_parameter<T>(name, default_value);
+    return node->get_parameter(name).get_value<T>();
+}
+
+void readParameters(rclcpp_lifecycle::LifecycleNode::SharedPtr node)
+{
+    p_pre.reset(new Preprocess());
+    
+    // Basic algorithm parameters
+    prop_at_freq_of_imu = declare_and_get<bool>(node, "prop_at_freq_of_imu", true);
+    use_imu_as_input = declare_and_get<bool>(node, "use_imu_as_input", true);
+    check_satu = declare_and_get<bool>(node, "check_satu", true);
+    init_map_size = declare_and_get<int>(node, "init_map_size", 100);
+    space_down_sample = declare_and_get<bool>(node, "space_down_sample", true);
+    
+    // Mapping parameters
+    satu_acc = declare_and_get<double>(node, "mapping.satu_acc", 3.0);
+    satu_gyro = declare_and_get<double>(node, "mapping.satu_gyro", 35.0);
+    acc_norm = declare_and_get<double>(node, "mapping.acc_norm", 1.0);
+    plane_thr = static_cast<float>(declare_and_get<double>(node, "mapping.plane_thr", 0.05));
+    
+    // Point filter
+    p_pre->point_filter_num = declare_and_get<int>(node, "point_filter_num", 2);
+    
+    // Common parameters - topics with defaults for Livox compatibility
+    lid_topic = declare_and_get<std::string>(node, "common.lid_topic", "/livox/lidar");
+    imu_topic = declare_and_get<std::string>(node, "common.imu_topic", "/livox/imu");
+    
+    // Frame processing modes
+    con_frame = declare_and_get<bool>(node, "common.con_frame", false);
+    con_frame_num = declare_and_get<int>(node, "common.con_frame_num", 1);
+    cut_frame = declare_and_get<bool>(node, "common.cut_frame", false);
+    cut_frame_time_interval = declare_and_get<double>(node, "common.cut_frame_time_interval", 0.1);
+    time_lag_imu_to_lidar = declare_and_get<double>(node, "common.time_lag_imu_to_lidar", 0.0);
+    
+    // Filter sizes
+    filter_size_surf_min = declare_and_get<double>(node, "filter_size_surf", 0.5);
+    filter_size_map_min = declare_and_get<double>(node, "filter_size_map", 0.5);
+    cube_len = declare_and_get<double>(node, "cube_side_length", 200.0);
+    
+    // Detection range and FOV
+    DET_RANGE = static_cast<float>(declare_and_get<double>(node, "mapping.det_range", 300.0));
+    fov_deg = declare_and_get<double>(node, "mapping.fov_degree", 180.0);
+    
+    // IMU settings
+    imu_en = declare_and_get<bool>(node, "mapping.imu_en", true);
+    non_station_start = declare_and_get<bool>(node, "mapping.start_in_aggressive_motion", false);
+    extrinsic_est_en = declare_and_get<bool>(node, "mapping.extrinsic_est_en", true);
+    imu_time_inte = declare_and_get<double>(node, "mapping.imu_time_inte", 0.005);
+    
+    // Covariance parameters
+    laser_point_cov = declare_and_get<double>(node, "mapping.lidar_meas_cov", 0.1);
+    acc_cov_input = declare_and_get<double>(node, "mapping.acc_cov_input", 0.1);
+    vel_cov = declare_and_get<double>(node, "mapping.vel_cov", 20.0);
+    gyr_cov_input = declare_and_get<double>(node, "mapping.gyr_cov_input", 0.1);
+    gyr_cov_output = declare_and_get<double>(node, "mapping.gyr_cov_output", 0.1);
+    acc_cov_output = declare_and_get<double>(node, "mapping.acc_cov_output", 0.1);
+    b_gyr_cov = declare_and_get<double>(node, "mapping.b_gyr_cov", 0.0001);
+    b_acc_cov = declare_and_get<double>(node, "mapping.b_acc_cov", 0.0001);
+    imu_meas_acc_cov = declare_and_get<double>(node, "mapping.imu_meas_acc_cov", 0.1);
+    imu_meas_omg_cov = declare_and_get<double>(node, "mapping.imu_meas_omg_cov", 0.1);
+    
+    // Preprocessing
+    p_pre->blind = declare_and_get<double>(node, "preprocess.blind", 1.0);
+    lidar_type = declare_and_get<int>(node, "preprocess.lidar_type", 1);
+    p_pre->N_SCANS = declare_and_get<int>(node, "preprocess.scan_line", 16);
+    p_pre->SCAN_RATE = declare_and_get<int>(node, "preprocess.scan_rate", 10);
+    p_pre->time_unit = declare_and_get<int>(node, "preprocess.timestamp_unit", 1);
+    
+    // Matching and gravity
+    match_s = declare_and_get<double>(node, "mapping.match_s", 81.0);
+    gravity_align = declare_and_get<bool>(node, "mapping.gravity_align", true);
+    
+    // Vector parameters need special handling
+    std::vector<double> default_gravity = {0.0, 0.0, -9.81};
+    gravity = declare_and_get<std::vector<double>>(node, "mapping.gravity", default_gravity);
+    gravity_init = declare_and_get<std::vector<double>>(node, "mapping.gravity_init", default_gravity);
+    
+    std::vector<double> default_extrinT = {0.0, 0.0, 0.0};
+    std::vector<double> default_extrinR = {1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0};
+    extrinT = declare_and_get<std::vector<double>>(node, "mapping.extrinsic_T", default_extrinT);
+    extrinR = declare_and_get<std::vector<double>>(node, "mapping.extrinsic_R", default_extrinR);
+    
+    // Odometry publishing
+    publish_odometry_without_downsample = declare_and_get<bool>(node, "odometry.publish_odometry_without_downsample", false);
+    
+    // Publishing options
+    path_en = declare_and_get<bool>(node, "publish.path_en", true);
+    scan_pub_en = declare_and_get<bool>(node, "publish.scan_publish_en", true);
+    scan_body_pub_en = declare_and_get<bool>(node, "publish.scan_bodyframe_pub_en", true);
+    
+    // Logging and saving
+    runtime_pos_log = declare_and_get<bool>(node, "runtime_pos_log_enable", false);
+    pcd_save_en = declare_and_get<bool>(node, "pcd_save.pcd_save_en", false);
+    pcd_save_interval = declare_and_get<int>(node, "pcd_save.interval", -1);
 }

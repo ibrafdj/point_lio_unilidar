@@ -1,9 +1,9 @@
+// Point-LIO ROS2 Preprocess Header
 #pragma once
 
-#include <ros/ros.h>
+#include <rclcpp/rclcpp.hpp>
 #include <pcl_conversions/pcl_conversions.h>
-#include <sensor_msgs/PointCloud2.h>
-// #include <livox_ros_driver/CustomMsg.h>
+#include <sensor_msgs/msg/point_cloud2.hpp>
 
 using namespace std;
 
@@ -96,7 +96,7 @@ namespace hesai_ros {
       uint16_t ring;
       EIGEN_MAKE_ALIGNED_OPERATOR_NEW
   };
-}  // namespace velodyne_ros
+}  // namespace hesai_ros
 POINT_CLOUD_REGISTER_POINT_STRUCT(hesai_ros::Point,
     (float, x, x)
     (float, y, y)
@@ -136,16 +136,12 @@ POINT_CLOUD_REGISTER_POINT_STRUCT(ouster_ros::Point,
 class Preprocess
 {
   public:
-//   EIGEN_MAKE_ALIGNED_OPERATOR_NEW
-
   Preprocess();
   ~Preprocess();
   
-  // void process(const livox_ros_driver::CustomMsg::ConstPtr &msg, PointCloudXYZI::Ptr &pcl_out);
-  void process(const sensor_msgs::PointCloud2::ConstPtr &msg, PointCloudXYZI::Ptr &pcl_out);
+  void process(const sensor_msgs::msg::PointCloud2::SharedPtr &msg, PointCloudXYZI::Ptr &pcl_out);
   void set(bool feat_en, int lid_type, double bld, int pfilt_num);
 
-  // sensor_msgs::PointCloud2::ConstPtr pointcloud;
   PointCloudXYZI pl_full, pl_corn, pl_surf;
   PointCloudXYZI pl_buff[128]; //maximum 128 line lidar
   vector<orgtype> typess[128]; //maximum 128 line lidar
@@ -154,17 +150,14 @@ class Preprocess
   int time_unit; 
   double blind;   
   bool given_offset_time;
-  ros::Publisher pub_full, pub_surf, pub_corn;
     
 
   private:
-  // void avia_handler(const livox_ros_driver::CustomMsg::ConstPtr &msg);
-  void oust64_handler(const sensor_msgs::PointCloud2::ConstPtr &msg);
-  void velodyne_handler(const sensor_msgs::PointCloud2::ConstPtr &msg);
-  void unilidar_handler(const sensor_msgs::PointCloud2::ConstPtr &msg);
-  void hesai_handler(const sensor_msgs::PointCloud2::ConstPtr &msg);
+  void oust64_handler(const sensor_msgs::msg::PointCloud2::SharedPtr &msg);
+  void velodyne_handler(const sensor_msgs::msg::PointCloud2::SharedPtr &msg);
+  void unilidar_handler(const sensor_msgs::msg::PointCloud2::SharedPtr &msg);
+  void hesai_handler(const sensor_msgs::msg::PointCloud2::SharedPtr &msg);
   void give_feature(PointCloudXYZI &pl, vector<orgtype> &types);
-  void pub_func(PointCloudXYZI &pl, const ros::Time &ct);
   int  plane_judge(const PointCloudXYZI &pl, vector<orgtype> &types, uint i, uint &i_nex, Eigen::Vector3d &curr_direct);
   bool small_plane(const PointCloudXYZI &pl, vector<orgtype> &types, uint i_cur, uint &i_nex, Eigen::Vector3d &curr_direct);
   bool edge_jump_judge(const PointCloudXYZI &pl, vector<orgtype> &types, uint i, Surround nor_dir);
