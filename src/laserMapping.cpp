@@ -1007,7 +1007,7 @@ void PointLIOComponent::processingLoop()
     
     while (!flg_exit_ && rclcpp::ok()) {
         // Process pending callbacks
-        rclcpp::spin_some(shared_from_this());
+        rclcpp::spin_some(get_node_base_interface());
         
         // Try to sync packages
         {
